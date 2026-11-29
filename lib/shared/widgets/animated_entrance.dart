@@ -27,25 +27,48 @@ class _AnimatedEntranceState extends State<AnimatedEntrance>
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(vsync: this, duration: widget.duration);
-    
-    _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeOut),
+    final totalDuration = widget.delay + widget.duration;
+    final isInstant = totalDuration <= Duration.zero;
+
+    _controller = AnimationController(
+      vsync: this,
+      duration: isInstant ? const Duration(milliseconds: 1) : totalDuration,
     );
-    
+
+    final curve = (!isInstant && widget.delay > Duration.zero)
+        ? Interval(
+            (widget.delay.inMicroseconds / totalDuration.inMicroseconds)
+                .clamp(0.0, 1.0),
+            1.0,
+            curve: Curves.easeOut,
+          )
+        : Curves.easeOut;
+
+    _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(parent: _controller, curve: curve),
+    );
+
     _slideAnimation = Tween<Offset>(
       begin: const Offset(0.0, 0.1),
       end: Offset.zero,
     ).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeOut),
+      CurvedAnimation(parent: _controller, curve: curve),
     );
 
-    if (widget.delay == Duration.zero) {
-      _controller.forward();
+    if (isInstant) {
+      _controller.value = 1.0;
     } else {
-      Future.delayed(widget.delay, () {
-        if (mounted) _controller.forward();
-      });
+      _controller.forward();
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (disableAnimations && mounted && _controller.value != 1.0) {
+      _controller.value = 1.0;
     }
   }
 
@@ -57,6 +80,12 @@ class _AnimatedEntranceState extends State<AnimatedEntrance>
 
   @override
   Widget build(BuildContext context) {
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (disableAnimations) {
+      return widget.child;
+    }
+
     return FadeTransition(
       opacity: _fadeAnimation,
       child: SlideTransition(
