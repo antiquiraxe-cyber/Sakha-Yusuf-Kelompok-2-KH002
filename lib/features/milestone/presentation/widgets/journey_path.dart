@@ -67,33 +67,41 @@ class JourneyPath extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Header ringkasan perjalanan
-            Row(
+            // Wrap: lencana turun ke baris berikutnya di layar sempit/teks besar.
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: AppTheme.cyan,
-                    borderRadius: BorderRadius.circular(AppTheme.radiusS),
-                  ),
-                  child: const Icon(
-                    Icons.route_rounded,
-                    size: 20,
-                    color: AppTheme.ink,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'Jalur Perkembangan',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: AppTheme.ink,
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: AppTheme.cyan,
+                        borderRadius: BorderRadius.circular(AppTheme.radiusS),
+                      ),
+                      child: const Icon(
+                        Icons.route_rounded,
+                        size: 20,
+                        color: AppTheme.ink,
+                      ),
                     ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                    const SizedBox(width: 10),
+                    Flexible(
+                      child: Text(
+                        'Jalur Perkembangan',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.ink,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 8),
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
@@ -289,24 +297,28 @@ class JourneyPath extends StatelessWidget {
 
           // Lencana status jika tercapai (dan bukan usia sekarang yang punya penanda melayang)
           if (isAchieved && !isCurrent)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              decoration: BoxDecoration(
-                color: AppTheme.sageSoft,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: const Text(
-                'Tercapai',
-                style: TextStyle(
-                  color: AppTheme.statusSesuai,
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w600,
+            Flexible(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: AppTheme.sageSoft,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Text(
+                  'Tercapai',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: AppTheme.statusSesuai,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ),
 
-          // Ruang agar penanda melayang tidak menabrak teks bila sejajar
-          const SizedBox(width: 130),
+          // Ruang untuk penanda melayang, yang hanya sejajar dengan usia sekarang.
+          if (isCurrent) const SizedBox(width: 130),
         ],
       ),
     );

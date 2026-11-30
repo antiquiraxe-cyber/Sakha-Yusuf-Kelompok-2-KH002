@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:langkahawal/core/routing/app_router.dart';
 import 'package:langkahawal/core/theme/app_theme.dart';
 import 'package:langkahawal/features/auth/presentation/providers/auth_provider.dart';
 import 'package:langkahawal/features/child_profile/domain/entities/child_entity.dart';
@@ -20,6 +21,7 @@ import 'package:langkahawal/features/milestone/presentation/screens/milestone_sc
 import 'package:langkahawal/features/milestone/presentation/screens/milestone_timeline_screen.dart';
 import 'package:langkahawal/features/tracking/domain/entities/growth_record_entity.dart';
 import 'package:langkahawal/features/tracking/domain/repositories/growth_record_repository.dart';
+import 'package:langkahawal/features/tracking/domain/services/growth_evaluation_service.dart';
 import 'package:langkahawal/features/tracking/presentation/providers/growth_record_provider.dart';
 import 'package:langkahawal/features/tracking/presentation/screens/growth_chart_screen.dart';
 import 'package:langkahawal/features/tracking/presentation/screens/tracking_screen.dart';
@@ -100,6 +102,127 @@ Future<void> phone(
 
 void main() {
   setUpAll(() => initializeDateFormatting('id_ID'));
+
+  testWidgets('Bottom nav punya 5 tab dan tiap tab membuka route yang benar', (
+    tester,
+  ) async {
+    GoRoute tab(String path, String name) => GoRoute(
+      path: path,
+      name: name,
+      builder: (_, _) => Scaffold(body: Text('layar-$name')),
+    );
+    final router = GoRouter(
+      initialLocation: '/home',
+      routes: [
+        ShellRoute(
+          builder: (_, _, page) => MainShell(child: page),
+          routes: [
+            tab('/home', 'home'),
+            tab('/milestone/:childId', 'milestone'),
+            tab('/kpsp/:childId', 'kpsp'),
+            tab('/kpsp-history/:childId', 'kpspHistory'),
+            tab('/tracking/:childId', 'tracking'),
+            tab('/growth-chart/:childId', 'growthChart'),
+          ],
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await phone(tester, const SizedBox(), [
+      childListProvider.overrideWithValue([child]),
+    ], router: router);
+
+    int selected() =>
+        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex;
+    final labels = tester
+        .widgetList<NavigationDestination>(find.byType(NavigationDestination))
+        .map((d) => d.label)
+        .toList();
+    expect(labels, ['Beranda', 'Milestone', 'Skrining', 'Catatan', 'Grafik']);
+    expect(selected(), 0);
+
+    const expected = {
+      'Milestone': ('layar-milestone', 1),
+      'Skrining': ('layar-kpsp', 2),
+      'Catatan': ('layar-tracking', 3),
+      'Grafik': ('layar-growthChart', 4),
+      'Beranda': ('layar-home', 0),
+    };
+    for (final entry in expected.entries) {
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text(entry.key),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(entry.value.$1), findsOneWidget, reason: entry.key);
+      expect(selected(), entry.value.$2, reason: entry.key);
+    }
+
+    // Riwayat skrining tetap menyorot tab Skrining.
+    router.go('/kpsp-history/${child.id}');
+    await tester.pumpAndSettle();
+    expect(find.text('layar-kpspHistory'), findsOneWidget);
+    expect(selected(), 2);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('Anak Normal tidak punya pantangan tetapi tetap mendapat tips', () {
+    // Satu contoh per cabang usia Normal: 0–5 bln, 6–11 bln, 1–2 th, 2–5 th.
+    const cases = [
+      (age: 3, height: 61.4, weight: 6.4),
+      (age: 9, height: 72.0, weight: 8.9),
+      (age: 18, height: 82.3, weight: 10.9),
+      (age: 36, height: 96.1, weight: 14.3),
+    ];
+    final titles = <String>{};
+    for (final c in cases) {
+      final result = GrowthEvaluationService.evaluate(
+        ageInMonths: c.age,
+        gender: Gender.male,
+        heightCm: c.height,
+        weightKg: c.weight,
+      );
+      expect(result.alertLevel, GrowthAlertLevel.normal, reason: '${c.age} bln');
+      expect(result.foodsToAvoid, isEmpty, reason: '${c.age} bln');
+      expect(result.foodRecommendations, isNotEmpty, reason: '${c.age} bln');
+      titles.add(result.title);
+    }
+    expect(titles.length, 4, reason: 'empat cabang Normal harus teruji');
+
+    // Di luar Normal, daftar pantangan tetap ada.
+    final obese = GrowthEvaluationService.evaluate(
+      ageInMonths: 24,
+      gender: Gender.male,
+      heightCm: 88,
+      weightKg: 18,
+    );
+    expect(obese.weightStatus, WeightStatus.obese);
+    expect(obese.foodsToAvoid, isNotEmpty);
+  });
+
+  testWidgets('Riwayat skrining hanya memuat usia standar, tanpa 66/72', (
+    tester,
+  ) async {
+    await phone(tester, const MilestoneTimelineScreen(childId: 'a'), [
+      childListProvider.overrideWithValue([child]),
+      milestoneHistoryStreamProvider.overrideWith((_, _) => Stream.value([])),
+    ]);
+    expect(find.text('Riwayat Skrining KPSP'), findsNWidgets(2));
+    await tester.scrollUntilVisible(
+      find.text('60 bulan'),
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('60 bulan'), findsOneWidget);
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -2000));
+    await tester.pumpAndSettle();
+    expect(find.text('66 bulan'), findsNothing);
+    expect(find.text('72 bulan'), findsNothing);
+    expect(find.textContaining('66, 72'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('Beranda kosong menyediakan aksi tambah profil', (tester) async {
     await phone(tester, const ChildListScreen(), [
       childrenStreamProvider.overrideWith((_) => Stream.value([])),
@@ -189,7 +312,7 @@ void main() {
           ),
           GoRoute(
             path: '/history/:childId',
-            name: 'milestoneTimeline',
+            name: 'kpspHistory',
             builder: (_, state) => MilestoneTimelineScreen(
               childId: state.pathParameters['childId']!,
             ),
@@ -237,7 +360,8 @@ void main() {
       await tester.ensureVisible(find.text('Lihat riwayat KPSP'));
       await tester.tap(find.text('Lihat riwayat KPSP'));
       await tester.pumpAndSettle();
-      expect(find.text('Timeline Milestone'), findsOneWidget);
+      expect(find.text('Riwayat Skrining KPSP'), findsWidgets);
+      expect(find.text('Timeline Milestone'), findsNothing);
       expect(find.text('1/1'), findsOneWidget);
     },
   );
