@@ -38,17 +38,23 @@ final child = ChildEntity(
 
 class _Milestones extends Fake implements MilestoneRepository {
   final attempts = <MilestoneResultEntity>[];
+  final saved = <MilestoneResultEntity>[];
+  final history = StreamController<List<MilestoneResultEntity>>.broadcast();
   final pending = Completer<void>();
   @override
   Future<void> saveMilestoneResult(MilestoneResultEntity result) async {
     attempts.add(result);
     if (attempts.length == 1) throw StateError('offline');
     await pending.future;
+    saved.add(result);
+    history.add([result]);
   }
 
   @override
-  Stream<List<MilestoneResultEntity>> watchMilestoneHistory(String childId) =>
-      Stream.value(attempts.isEmpty ? [] : [attempts.last]);
+  Stream<List<MilestoneResultEntity>> watchMilestoneHistory(String childId) async* {
+    yield saved.isEmpty ? [] : [saved.last];
+    yield* history.stream;
+  }
 }
 
 class _Growth extends Fake implements GrowthRecordRepository {
@@ -489,5 +495,49 @@ void main() {
       findsWidgets,
     );
     expect(find.text('Tambah Catatan'), findsNothing);
+  });
+
+  testWidgets('KPSP lulus 10/10 menampilkan status terpenuhi dan bisa diisi ulang', (
+    tester,
+  ) async {
+    await phone(tester, const MilestoneScreen(childId: 'a'), [
+      childListProvider.overrideWithValue([child]),
+      milestoneHistoryStreamProvider.overrideWith(
+        (_, id) => Stream.value([
+          MilestoneResultEntity(
+            id: 'lulus',
+            childId: 'a',
+            ageMonthEvaluated: 3,
+            answers: const {'q': true},
+            totalYes: 1,
+            status: MilestoneStatus.sesuai,
+            evaluatedAt: DateTime(2026, 6, 1),
+          ),
+        ]),
+      ),
+      kpspQuestionsProvider.overrideWith(
+        (_, age) => [
+          MilestoneQuestionEntity(
+            id: 'q',
+            ageMonth: age,
+            aspect: MilestoneAspect.social,
+            question: 'Pertanyaan uji',
+          ),
+        ],
+      ),
+    ]);
+    // Anak 125 hari (~4 bulan) → KPSP 3 bulan sudah lulus, soal disembunyikan.
+    expect(find.text('KPSP sudah terpenuhi'), findsOneWidget);
+    expect(
+      find.text('Evaluasi berikutnya akan tiba saat anak sudah berumur 6 bulan.'),
+      findsOneWidget,
+    );
+    expect(find.text('Pertanyaan uji'), findsNothing);
+
+    // Tombol isi ulang membuka kembali soal.
+    await tester.tap(find.text('Isi Ulang KPSP'));
+    await tester.pumpAndSettle();
+    expect(find.text('KPSP sudah terpenuhi'), findsNothing);
+    expect(find.text('Pertanyaan uji'), findsOneWidget);
   });
 }

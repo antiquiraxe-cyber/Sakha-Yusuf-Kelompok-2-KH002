@@ -21,6 +21,10 @@ class MilestoneScreen extends ConsumerStatefulWidget {
 }
 
 class _MilestoneScreenState extends ConsumerState<MilestoneScreen> {
+  /// Setelah KPSP lulus, layar berisi tanda "terpenuhi". Tombol isi ulang
+  /// membuka kembali soal kalau ada penurunan perkembangan.
+  bool _retake = false;
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -49,6 +53,26 @@ class _MilestoneScreenState extends ConsumerState<MilestoneScreen> {
     final answersNotifier = ref.read(
       milestoneAnswersProvider(answersKey).notifier,
     );
+
+    // KPSP usia ini sudah lulus penuh (10/10) → tidak perlu isi soal lagi,
+    // kecuali orang tua memilih isi ulang karena ada penurunan perkembangan.
+    // History terbaru dulu, jadi hasil isi ulang menimpa yang lama.
+    final history = ref.watch(milestoneHistoryStreamProvider(widget.childId));
+    MilestoneResultEntity? latest;
+    history.whenData((results) {
+      for (final r in results) {
+        if (r.ageMonthEvaluated == evalAgeMonth) {
+          latest = r;
+          break;
+        }
+      }
+    });
+    final passed = latest != null && latest!.totalYes == questions.length
+        ? latest
+        : null;
+    if (passed != null && !_retake) {
+      return _buildFulfilled(context, child!, evalAgeMonth);
+    }
 
     final answeredCount = answers.values.where((v) => v != null).length;
     final totalYes = answers.values.where((v) => v == true).length;
@@ -265,6 +289,8 @@ class _MilestoneScreenState extends ConsumerState<MilestoneScreen> {
     try {
       await ref.read(milestoneRepositoryProvider).saveMilestoneResult(result);
       answers.reset();
+      // Hasil terbaru tersimpan; kalau 10/10 lagi, layar "terpenuhi" muncul lagi.
+      _retake = false;
     } catch (_) {
       if (mounted && widget.childId == result.childId) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -294,6 +320,87 @@ class _MilestoneScreenState extends ConsumerState<MilestoneScreen> {
         pathParameters: {'childId': result.childId},
       );
     }
+  }
+
+  /// Tampilan saat KPSP usia ini sudah lulus 10/10.
+  /// Orang tua tetap bisa isi ulang kalau melihat penurunan perkembangan.
+  Widget _buildFulfilled(BuildContext context, ChildEntity child, int evalAge) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final ages = KpspQuestionBank.availableAges;
+    final nextAge = ages.where((a) => a > evalAge).firstOrNull;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Evaluasi KPSP'),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          onPressed: () =>
+              context.canPop() ? context.pop() : context.goNamed('home'),
+        ),
+      ),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                width: 110,
+                height: 110,
+                decoration: BoxDecoration(
+                  color: AppTheme.statusSesuai.withValues(alpha: 0.12),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.check_circle_rounded,
+                  size: 56,
+                  color: AppTheme.statusSesuai,
+                ),
+              ),
+              const SizedBox(height: 20),
+              Text(
+                'KPSP sudah terpenuhi',
+                style: theme.textTheme.headlineSmall,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                nextAge == null
+                    ? '${child.name} sudah menuntaskan semua kelompok usia KPSP. Pantau terus tumbuh kembangnya.'
+                    : 'Evaluasi berikutnya akan tiba saat anak sudah berumur $nextAge bulan.',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 28),
+              OutlinedButton.icon(
+                onPressed: () => setState(() {
+                  _retake = true;
+                  ref
+                      .read(
+                        milestoneAnswersProvider(
+                          '${widget.childId}:$evalAge',
+                        ).notifier,
+                      )
+                      .reset();
+                }),
+                icon: const Icon(Icons.replay_rounded, size: 18),
+                label: const Text('Isi Ulang KPSP'),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Isi ulang jika ada perkembangan yang menurun.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   /// Tampilan saat evaluasi tidak bisa dilakukan
