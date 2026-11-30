@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../shared/widgets/empty_state_widget.dart';
 import '../../../../shared/widgets/error_state_widget.dart';
 import '../../../../shared/widgets/skeleton_loader.dart';
 import '../../../child_profile/domain/entities/child_entity.dart';
@@ -16,6 +17,24 @@ import '../providers/milestone_provider.dart';
 import '../widgets/journey_age_card.dart';
 import '../widgets/journey_path.dart';
 
+final _showPathAboveCards = StateProvider.autoDispose.family<bool, String>(
+  (ref, childId) => false,
+);
+
+// Pertahankan daftar profil dari aplikasi atau preview, termasuk status
+// pemuatan dan kegagalan yang hilang pada representasi daftar sinkron.
+final _journeyProfiles = Provider.autoDispose<AsyncValue<List<ChildEntity>>>((
+  ref,
+) {
+  try {
+    final children = ref.watch(childListProvider);
+    if (children.isNotEmpty) return AsyncData(children);
+  } catch (error, stack) {
+    return AsyncError(error, stack);
+  }
+  return ref.watch(childrenStreamProvider);
+});
+
 /// Isi tab Milestone: perjalanan perkembangan anak dari umur ke umur.
 ///
 /// Menggabungkan catatan fisik (`growth_records`), hasil skrining KPSP
@@ -27,11 +46,6 @@ class MilestoneJourneyScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final child = ref
-        .watch(childListProvider)
-        .where((c) => c.id == childId)
-        .firstOrNull;
-
     return Scaffold(
       backgroundColor: AppTheme.canvas,
       appBar: AppBar(
@@ -45,11 +59,40 @@ class MilestoneJourneyScreen extends ConsumerWidget {
               context.canPop() ? context.pop() : context.goNamed('home'),
         ),
       ),
-      body: child == null
-          ? const Center(child: Text('Data anak tidak ditemukan'))
-          : _buildBody(context, ref, child),
+      body: _buildProfile(context, ref),
     );
   }
+
+  Widget _buildProfile(BuildContext context, WidgetRef ref) {
+    final profiles = ref.watch(_journeyProfiles);
+    if (profiles.hasError) {
+      return ErrorStateWidget(
+        title: 'Profil anak belum bisa dimuat',
+        message: 'Periksa koneksi Anda, lalu coba muat kembali profil anak.',
+        onRetry: () => ref.invalidate(childrenStreamProvider),
+      );
+    }
+    final children = profiles.valueOrNull;
+    if (children == null) return _loadingState(context);
+    final child = children.where((c) => c.id == childId).firstOrNull;
+    if (child != null) return _buildBody(context, ref, child);
+    return EmptyStateWidget(
+      icon: Icons.child_care,
+      title: 'Profil anak tidak ditemukan',
+      description: 'Buka beranda untuk memilih profil anak yang tersedia.',
+      actionIcon: Icons.home_outlined,
+      actionLabel: 'Ke beranda',
+      onAction: () => context.goNamed('home'),
+    );
+  }
+
+  Widget _loadingState(BuildContext context) => TickerMode(
+    enabled: !MediaQuery.disableAnimationsOf(context),
+    child: const SingleChildScrollView(
+      padding: EdgeInsets.all(AppTheme.paddingM),
+      child: DashboardSkeletonLoader(),
+    ),
+  );
 
   Widget _buildBody(BuildContext context, WidgetRef ref, ChildEntity child) {
     final recordsAsync = ref.watch(growthRecordsStreamProvider(childId));
@@ -71,10 +114,7 @@ class MilestoneJourneyScreen extends ConsumerWidget {
     final records = recordsAsync.valueOrNull;
     final history = historyAsync.valueOrNull;
     if (records == null || history == null) {
-      return const SingleChildScrollView(
-        padding: EdgeInsets.all(AppTheme.paddingM),
-        child: DashboardSkeletonLoader(),
-      );
+      return _loadingState(context);
     }
 
     final ages = AppConstants.kpspAgeMonths;
@@ -94,10 +134,31 @@ class MilestoneJourneyScreen extends ConsumerWidget {
     final currentAge = KpspQuestionBank.getNearestAge(childAge);
     final isEmpty = !journey.any((p) => p.hasKpsp || p.hasRecords);
     final noMotion = MediaQuery.of(context).disableAnimations;
+    final showPathAbove = ref.watch(_showPathAboveCards(childId));
 
+    final path = JourneyPath(
+      currentAgeMonth: childAge,
+      achievedAges: sesuaiAges,
+      ages: ages,
+    );
     return ListView(
+      key: ValueKey(childId),
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
       children: [
+        if (isEmpty) ...[
+          EmptyStateWidget(
+            icon: Icons.child_care,
+            title: 'Perjalanan belum dimulai',
+            description: 'Mulai dengan mencatat berat dan tinggi badan anak.',
+            actionLabel: 'Catat pertumbuhan',
+            actionIcon: Icons.note_add_outlined,
+            onAction: () => context.goNamed(
+              'tracking',
+              pathParameters: {'childId': childId},
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         _JourneyHeader(
           child: child,
           screened: screened,
@@ -105,43 +166,40 @@ class MilestoneJourneyScreen extends ConsumerWidget {
           total: ages.length,
         ),
         const SizedBox(height: 12),
-        if (isEmpty) ...[
-          _EmptyNotice(
-            onRecord: () => context.goNamed(
-              'tracking',
-              pathParameters: {'childId': childId},
-            ),
-          ),
-          const SizedBox(height: 12),
-        ],
         SizedBox(
           height: 52,
           child: FilledButton.icon(
-            onPressed: () => context.goNamed(
-              'kpsp',
-              pathParameters: {'childId': childId},
-            ),
+            onPressed: () =>
+                context.goNamed('kpsp', pathParameters: {'childId': childId}),
             icon: const Icon(Icons.fact_check_outlined),
             label: const Text('Lakukan skrining KPSP'),
           ),
         ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            icon: const Icon(Icons.route_outlined),
+            label: Text(
+              showPathAbove ? 'Tutup jalur usia' : 'Lihat jalur usia',
+            ),
+            onPressed: () =>
+                ref.read(_showPathAboveCards(childId).notifier).state =
+                    !showPathAbove,
+          ),
+        ),
+        if (showPathAbove) path,
         const SizedBox(height: 14),
         const _Legend(),
         const SizedBox(height: 8),
         for (var i = 0; i < journey.length; i++)
           _JourneyRow(
             point: journey[i],
-            isCurrent: journey[i].isStandardAge &&
-                journey[i].ageMonth == currentAge,
+            isCurrent:
+                journey[i].isStandardAge && journey[i].ageMonth == currentAge,
             isLast: i == journey.length - 1,
             animate: !noMotion,
           ),
-        const SizedBox(height: 8),
-        JourneyPath(
-          currentAgeMonth: childAge,
-          achievedAges: sesuaiAges,
-          ages: ages,
-        ),
+        if (!showPathAbove) ...[const SizedBox(height: 8), path],
       ],
     );
   }
@@ -188,7 +246,10 @@ class _JourneyHeader extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   child.ageFormatted,
-                  style: const TextStyle(color: Color(0xFFD5D6CE), fontSize: 13),
+                  style: const TextStyle(
+                    color: Color(0xFFD5D6CE),
+                    fontSize: 13,
+                  ),
                 ),
                 const SizedBox(height: 12),
                 Wrap(
@@ -272,44 +333,6 @@ class _HeaderStat extends StatelessWidget {
   }
 }
 
-class _EmptyNotice extends StatelessWidget {
-  final VoidCallback onRecord;
-
-  const _EmptyNotice({required this.onRecord});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppTheme.cyan,
-        borderRadius: BorderRadius.circular(AppTheme.radiusM),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Perjalanan belum dimulai',
-            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 4),
-          const Text(
-            'Catat berat dan tinggi anak, lalu isi skrining KPSP. '
-            'Hasilnya akan muncul di balok usia di bawah.',
-            style: TextStyle(fontSize: 12.5, height: 1.5),
-          ),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            onPressed: onRecord,
-            icon: const Icon(Icons.note_add_outlined),
-            label: const Text('Catat pertumbuhan'),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _Legend extends StatelessWidget {
   const _Legend();
 
@@ -346,7 +369,10 @@ class _LegendItem extends StatelessWidget {
           decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
         const SizedBox(width: 5),
-        Text(label, style: const TextStyle(fontSize: 11, color: AppTheme.muted)),
+        Text(
+          label,
+          style: const TextStyle(fontSize: 11, color: AppTheme.muted),
+        ),
       ],
     );
   }
