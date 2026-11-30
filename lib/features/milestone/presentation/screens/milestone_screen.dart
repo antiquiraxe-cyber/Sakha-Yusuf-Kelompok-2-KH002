@@ -70,9 +70,9 @@ class _MilestoneScreenState extends ConsumerState<MilestoneScreen> {
         actions: [
           IconButton(
             icon: const Icon(Icons.timeline_rounded),
-            tooltip: 'Timeline Milestone',
+            tooltip: 'Riwayat Skrining KPSP',
             onPressed: () => context.pushNamed(
-              'milestoneTimeline',
+              'kpspHistory',
               pathParameters: {'childId': widget.childId},
             ),
           ),
@@ -425,7 +425,7 @@ class _ResultDialog extends StatelessWidget {
           _ResultActionRow(
             label: 'Lihat riwayat KPSP',
             icon: Icons.history_rounded,
-            onPressed: () => Navigator.pop(context, 'milestoneTimeline'),
+            onPressed: () => Navigator.pop(context, 'kpspHistory'),
           ),
         ],
       ),

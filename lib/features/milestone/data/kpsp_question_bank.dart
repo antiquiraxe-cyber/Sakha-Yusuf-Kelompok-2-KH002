@@ -1,3 +1,4 @@
+import 'package:langkahawal/core/constants/app_constants.dart';
 import 'package:langkahawal/features/milestone/domain/entities/milestone_entity.dart';
 
 /// Data soal KPSP berdasarkan Kemenkes.
@@ -10,8 +11,8 @@ class KpspQuestionBank {
     return _allQuestions.where((q) => q.ageMonth == ageMonth).toList();
   }
 
-  static List<int> get availableAges =>
-      [3, 6, 9, 12, 15, 18, 21, 24, 30, 36, 42, 48, 54, 60];
+  /// Satu-satunya sumber usia standar KPSP: [AppConstants.kpspAgeMonths].
+  static List<int> get availableAges => AppConstants.kpspAgeMonths;
 
   /// Cari usia KPSP yang tepat untuk anak.
   /// Standar Kemenkes: misal usia 4 atau 5 bulan -> pakai KPSP 3 bulan.

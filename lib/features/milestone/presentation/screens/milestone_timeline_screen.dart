@@ -2,13 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/constants/app_constants.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../child_profile/domain/entities/child_entity.dart';
 import '../../../child_profile/presentation/providers/child_provider.dart';
 import '../../domain/entities/milestone_entity.dart';
 import '../providers/milestone_provider.dart';
 
-/// Screen yang menampilkan timeline visual milestone KPSP dari 3-72 bulan.
+/// Riwayat skrining KPSP per usia standar (3–60 bulan).
 /// Menunjukkan progress evaluasi per aspek perkembangan.
 class MilestoneTimelineScreen extends ConsumerWidget {
   final String childId;
@@ -25,7 +26,7 @@ class MilestoneTimelineScreen extends ConsumerWidget {
 
     if (child == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Timeline Milestone')),
+        appBar: AppBar(title: const Text('Riwayat Skrining KPSP')),
         body: const Center(child: Text('Data anak tidak ditemukan')),
       );
     }
@@ -34,7 +35,7 @@ class MilestoneTimelineScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Timeline Milestone'),
+        title: const Text('Riwayat Skrining KPSP'),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           onPressed: () => context.pop(),
@@ -56,25 +57,8 @@ class MilestoneTimelineScreen extends ConsumerWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
-    // Kelompok usia KPSP yang valid
-    final kpspAges = [
-      3,
-      6,
-      9,
-      12,
-      15,
-      18,
-      21,
-      24,
-      30,
-      36,
-      42,
-      48,
-      54,
-      60,
-      66,
-      72,
-    ];
+    // Usia standar KPSP Kemenkes (3–60 bulan).
+    const kpspAges = AppConstants.kpspAgeMonths;
 
     // Map history by age
     final historyByAge = <int, MilestoneResultEntity>{};
@@ -150,14 +134,14 @@ class MilestoneTimelineScreen extends ConsumerWidget {
 
           // Timeline
           Text(
-            'Timeline Evaluasi KPSP',
+            'Riwayat Skrining KPSP',
             style: theme.textTheme.titleMedium?.copyWith(
               fontWeight: FontWeight.bold,
             ),
           ),
           const SizedBox(height: 8),
           Text(
-            'Usia evaluasi: 3, 6, 9, 12, 15, 18, 21, 24, 30, 36, 42, 48, 54, 60, 66, 72 bulan',
+            'Usia evaluasi: ${kpspAges.join(', ')} bulan',
             style: theme.textTheme.bodySmall?.copyWith(
               color: colorScheme.onSurfaceVariant,
             ),
@@ -474,7 +458,7 @@ class MilestoneTimelineScreen extends ConsumerWidget {
                   borderRadius: BorderRadius.circular(12),
                   onTap: (!isFuture && !isCompleted)
                       ? () => context.pushNamed(
-                          'milestone',
+                          'kpsp',
                           pathParameters: {'childId': childId},
                         )
                       : isCompleted
@@ -537,11 +521,13 @@ class MilestoneTimelineScreen extends ConsumerWidget {
                                 color: colorScheme.primary,
                               ),
                               const SizedBox(width: 4),
-                              Text(
-                                'Ketuk untuk mulai evaluasi',
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: colorScheme.primary,
-                                  fontWeight: FontWeight.w500,
+                              Flexible(
+                                child: Text(
+                                  'Ketuk untuk mulai evaluasi',
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: colorScheme.primary,
+                                    fontWeight: FontWeight.w500,
+                                  ),
                                 ),
                               ),
                             ],

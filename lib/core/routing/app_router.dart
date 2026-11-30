@@ -8,6 +8,7 @@ import '../../features/child_profile/domain/entities/child_entity.dart';
 import '../../features/child_profile/presentation/providers/child_provider.dart';
 import '../../features/child_profile/presentation/screens/add_child_screen.dart';
 import '../../features/child_profile/presentation/screens/child_list_screen.dart';
+import '../../features/milestone/presentation/screens/milestone_journey_screen.dart';
 import '../../features/milestone/presentation/screens/milestone_screen.dart';
 import '../../features/milestone/presentation/screens/milestone_timeline_screen.dart';
 import '../../features/tracking/presentation/screens/tracking_screen.dart';
@@ -61,6 +62,13 @@ class AppRouter {
           GoRoute(
             path: '/milestone/:childId',
             name: 'milestone',
+            builder: (context, state) => MilestoneJourneyScreen(
+              childId: state.pathParameters['childId']!,
+            ),
+          ),
+          GoRoute(
+            path: '/kpsp/:childId',
+            name: 'kpsp',
             builder: (context, state) => MilestoneScreen(
               childId: state.pathParameters['childId']!,
             ),
@@ -80,8 +88,8 @@ class AppRouter {
             ),
           ),
           GoRoute(
-            path: '/milestone-timeline/:childId',
-            name: 'milestoneTimeline',
+            path: '/kpsp-history/:childId',
+            name: 'kpspHistory',
             builder: (context, state) => MilestoneTimelineScreen(
               childId: state.pathParameters['childId']!,
             ),
@@ -173,6 +181,11 @@ class MainShell extends ConsumerWidget {
                 label: 'Milestone',
               ),
               NavigationDestination(
+                icon: Icon(Icons.fact_check_outlined),
+                selectedIcon: Icon(Icons.fact_check),
+                label: 'Skrining',
+              ),
+              NavigationDestination(
                 icon: Icon(Icons.monitor_weight_outlined),
                 selectedIcon: Icon(Icons.monitor_weight),
                 label: 'Catatan',
@@ -191,8 +204,10 @@ class MainShell extends ConsumerWidget {
 
   int _calculateSelectedIndex(BuildContext context) {
     final location = GoRouterState.of(context).uri.toString();
-    if (location.startsWith('/growth-chart')) return 3;
-    if (location.startsWith('/tracking')) return 2;
+    if (location.startsWith('/growth-chart')) return 4;
+    if (location.startsWith('/tracking')) return 3;
+    // Mencakup /kpsp dan /kpsp-history.
+    if (location.startsWith('/kpsp')) return 2;
     if (location.startsWith('/milestone')) return 1;
     return 0;
   }
@@ -218,8 +233,10 @@ class MainShell extends ConsumerWidget {
     if (index == 1) {
       context.goNamed('milestone', pathParameters: {'childId': selectedChild.id});
     } else if (index == 2) {
-      context.goNamed('tracking', pathParameters: {'childId': selectedChild.id});
+      context.goNamed('kpsp', pathParameters: {'childId': selectedChild.id});
     } else if (index == 3) {
+      context.goNamed('tracking', pathParameters: {'childId': selectedChild.id});
+    } else if (index == 4) {
       context.goNamed('growthChart',
           pathParameters: {'childId': selectedChild.id});
     }
